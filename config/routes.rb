@@ -12,7 +12,11 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :main, only: %i[index]
+  resources :main, only: %i[index] do
+    collection do
+      get :upcoming, defaults: { format: :json }
+    end
+  end
   resources :users, only: %i[index update], param: :username
 
   devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks' }

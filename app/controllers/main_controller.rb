@@ -7,6 +7,8 @@ class MainController < ApplicationController
     url: Rails.application.routes.url_helpers.root_url,
     source: Rails.application.routes.url_helpers.main_index_url(format: :ics)
   }.freeze
+  UPCOMING_DEFAULT_LIMIT = 5
+  UPCOMING_MAX_LIMIT = 50
 
   def index
     # Only show the events that haven't ended yet
@@ -20,7 +22,32 @@ class MainController < ApplicationController
     end
   end
 
+  # Public, read-only list of events that are happening now or coming up,
+  # meant to be embedded on other openSUSE sites (e.g. news.opensuse.org)
+  def upcoming
+    limit = params.fetch(:limit, UPCOMING_DEFAULT_LIMIT).to_i.clamp(1, UPCOMING_MAX_LIMIT)
+    occurrences = EventOccurrence.includes(event: :team)
+                                 .where('ends_at > ?', Time.zone.now)
+                                 .order(:starts_at)
+                                 .limit(limit)
+
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    render json: occurrences.map { |occurrence| upcoming_json(occurrence) }
+  end
+
   private
+
+  def upcoming_json(occurrence)
+    event = occurrence.event
+    {
+      name: event.name,
+      team: { name: event.team.name, slug: event.team.slug },
+      starts_at: occurrence.starts_at.utc.iso8601,
+      ends_at: occurrence.ends_at.utc.iso8601,
+      url: team_event_url(event.team, event),
+      meeting_url: event.meeting_url.to_s.strip.presence
+    }
+  end
 
   def icalendar
     Icalendar::Calendar.new.tap do |ical|
